@@ -1,0 +1,150 @@
+# Lagom Control heat pump module, WiFi edition (ESP32-S3 Super Mini), LC-HP-WF1
+# CN105 -> Mitsubishi heat pump, for Home Assistant through the ESPHome integration.
+#
+# Generic image: no WiFi details or keys in here. On first power-up it opens its own hotspot
+# ("Heat Pump ESP") with a page to pick the home network. Hold BOOT for 5 s to forget the network
+# and start again. The name gets the last 6 digits of the MAC address, so several modules can share a network.
+
+substitutions:
+  name: heatpump
+  friendly_name: Heat Pump
+  # CN105 UART pins. ESP32-S3 Super Mini silkscreen TX/RX = GPIO43/GPIO44.
+  hp_tx_pin: GPIO43
+  hp_rx_pin: GPIO44
+  boot_button_pin: GPIO0
+  version: "1.0.0"
+  min_temp: "16"
+  max_temp: "31"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  name_add_mac_suffix: true
+  project:
+    name: lagomcontrol.heatpump_wifi
+    version: ${version}
+  min_version: 2026.11.0
+
+esp32:
+  variant: esp32s3
+  board: esp32-s3-devkitc-1
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://echavet/MitsubishiCN105ESPHome@57b2e171db20841ed655c3e419381c216b69fb9a
+    components: [cn105]
+
+# Logs go out the native USB port, so UART0 (GPIO43/44) is free for CN105.
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  level: INFO
+
+api:
+  encryption:      # Home Assistant sets the key when it adopts the module
+  reboot_timeout: 0s   # keep running the heat pump link without Home Assistant
+
+ota:
+  - platform: esphome
+
+web_server:
+  port: 80
+
+wifi:
+  ap:
+    ssid: "${friendly_name} ESP"
+
+captive_portal:
+
+# WiFi setup over USB from a browser (web.esphome.io)
+improv_serial:
+
+uart:
+  id: HP_UART
+  tx_pin: ${hp_tx_pin}
+  rx_pin: ${hp_rx_pin}
+  baud_rate: 2400
+
+climate:
+  - platform: cn105
+    id: hp
+    name: None
+    icon: mdi:heat-pump
+    visual:
+      min_temperature: ${min_temp}
+      max_temperature: ${max_temp}
+      temperature_step:
+        target_temperature: 1
+        current_temperature: 0.5
+    remote_temperature_timeout: 30min
+    update_interval: 2s
+    debounce_delay: 100ms
+    compressor_frequency_sensor:
+      name: Compressor Frequency
+    outside_air_temperature_sensor:
+      name: Outside Air Temp
+    vertical_vane_select:
+      name: Vertical Vane
+    horizontal_vane_select:
+      name: Horizontal Vane
+    isee_sensor:
+      name: ISEE Sensor
+    input_power_sensor:
+      name: Input Power
+    kwh_sensor:
+      name: Energy Usage
+    runtime_hours_sensor:
+      name: Runtime Hours
+
+number:
+  # Room temperature from a better-placed sensor. 0 = use the unit's own sensor.
+  # Falls back to the unit's sensor after remote_temperature_timeout with no update.
+  - platform: template
+    name: Remote Temperature
+    id: remote_temp
+    entity_category: config
+    min_value: 0
+    max_value: 40
+    step: 0.5
+    optimistic: true
+    initial_value: 0
+    unit_of_measurement: "°C"
+    set_action:
+      - lambda: id(hp).set_remote_temperature(x);
+
+sensor:
+  - platform: wifi_signal
+    name: WiFi Signal
+    update_interval: 60s
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: IP Address
+      entity_category: diagnostic
+
+button:
+  - platform: restart
+    name: Restart
+    entity_category: diagnostic
+  - platform: factory_reset
+    id: do_factory_reset
+    internal: true
+
+binary_sensor:
+  - platform: gpio
+    id: boot_btn
+    internal: true
+    pin:
+      number: ${boot_button_pin}
+      inverted: true
+      mode: INPUT_PULLUP
+      ignore_strapping_warning: true
+    on_multi_click:
+      - timing:
+          - ON for at least 5s
+        then:
+          - logger.log: "BOOT held 5s: forgetting WiFi and settings"
+          - button.press: do_factory_reset
