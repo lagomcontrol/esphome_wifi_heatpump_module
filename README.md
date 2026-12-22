@@ -8,7 +8,7 @@
 ESPHome firmware for a WiFi heat pump module that plugs into the CN105 port of Mitsubishi Electric indoor units. It's a local alternative to the official WiFi interface (MAC-578IF2-E), and Home Assistant controls the heat pump over your own network.
 
 Buy the module ready to plug in:
-https://lagomcontrol.com.au/product/heat-pump-module/
+https://lagomcontrol.com.au/product/heat-pump-module-cn105/
 
 There's also a [Zigbee version](https://github.com/lagomcontrol/esphome_zigbee_heatpump_module).
 
